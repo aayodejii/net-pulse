@@ -1,0 +1,16 @@
+[project]
+name = "netpulse"
+version = "0.1.0"
+description = "Network traffic monitor using ARP spoofing for home WiFi monitoring"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "django>=5.0.0",
+    "djangorestframework>=3.14.0",
+    "django-cors-headers>=4.3.0",
+    "scapy>=2.5.0",
+    "psutil>=5.9.0",
+    "channels>=4.0.0",
+    "channels-redis>=4.1.0",
+    "daphne>=4.0.0",
+]
