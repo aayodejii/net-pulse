@@ -4,7 +4,7 @@ import subprocess
 from collections import defaultdict
 from threading import Thread, Event, Lock
 from datetime import datetime
-from scapy.all import sniff, IP, conf
+from scapy.all import sniff, IP, Ether, conf
 
 conf.verb = 0
 
@@ -12,13 +12,15 @@ logger = logging.getLogger(__name__)
 
 
 class TrafficMonitor:
-    def __init__(self, interface=None):
+    def __init__(self, interface=None, target_macs=None, target_ips=None):
         self.interface = interface
         self.monitoring = False
         self.stop_event = Event()
         self.monitor_thread = None
 
         self.traffic_stats = defaultdict(lambda: {
+            'ip': None,
+            'mac': None,
             'bytes_sent': 0,
             'bytes_received': 0,
             'packets_sent': 0,
@@ -28,6 +30,10 @@ class TrafficMonitor:
         self.stats_lock = Lock()
 
         self.local_ip = None
+        self.local_mac = None
+        self.target_macs = set(target_macs) if target_macs else set()
+        self.target_ips = set(target_ips) if target_ips else set()
+        self.ip_to_mac = {}
         self.callback = None
 
     def enable_ip_forwarding(self):
@@ -35,6 +41,8 @@ class TrafficMonitor:
             if os.name == 'posix':
                 subprocess.run(['sysctl', '-w', 'net.ipv4.ip_forward=1'],
                              check=True, capture_output=True)
+                subprocess.run(['iptables', '-P', 'FORWARD', 'ACCEPT'],
+                             check=False, capture_output=True)
                 logger.info("IP forwarding enabled")
                 return True
         except subprocess.CalledProcessError as e:
@@ -63,22 +71,42 @@ class TrafficMonitor:
         except Exception:
             return None
 
+    def add_target_mac(self, mac_address):
+        self.target_macs.add(mac_address.lower())
+
     def process_packet(self, packet):
-        if IP in packet:
-            src_ip = packet[IP].src
-            dst_ip = packet[IP].dst
-            packet_size = len(packet)
+        if not (Ether in packet and IP in packet):
+            return
 
-            with self.stats_lock:
-                if src_ip != self.local_ip:
-                    self.traffic_stats[src_ip]['bytes_sent'] += packet_size
-                    self.traffic_stats[src_ip]['packets_sent'] += 1
-                    self.traffic_stats[src_ip]['last_update'] = datetime.now()
+        src_mac = packet[Ether].src.lower()
+        dst_mac = packet[Ether].dst.lower()
+        src_ip = packet[IP].src
+        dst_ip = packet[IP].dst
+        packet_size = len(packet)
 
-                if dst_ip != self.local_ip:
-                    self.traffic_stats[dst_ip]['bytes_received'] += packet_size
-                    self.traffic_stats[dst_ip]['packets_received'] += 1
-                    self.traffic_stats[dst_ip]['last_update'] = datetime.now()
+        if src_mac == self.local_mac or dst_mac == self.local_mac:
+            return
+
+        with self.stats_lock:
+            if src_ip in self.target_ips:
+                if src_ip not in self.ip_to_mac:
+                    self.ip_to_mac[src_ip] = src_mac
+
+                self.traffic_stats[src_ip]['ip'] = src_ip
+                self.traffic_stats[src_ip]['mac'] = self.ip_to_mac[src_ip]
+                self.traffic_stats[src_ip]['bytes_sent'] += packet_size
+                self.traffic_stats[src_ip]['packets_sent'] += 1
+                self.traffic_stats[src_ip]['last_update'] = datetime.now()
+
+            if dst_ip in self.target_ips:
+                if dst_ip not in self.ip_to_mac:
+                    self.ip_to_mac[dst_ip] = dst_mac
+
+                self.traffic_stats[dst_ip]['ip'] = dst_ip
+                self.traffic_stats[dst_ip]['mac'] = self.ip_to_mac[dst_ip]
+                self.traffic_stats[dst_ip]['bytes_received'] += packet_size
+                self.traffic_stats[dst_ip]['packets_received'] += 1
+                self.traffic_stats[dst_ip]['last_update'] = datetime.now()
 
     def _monitoring_loop(self):
         logger.info(f"Starting traffic monitoring on {self.interface}")
