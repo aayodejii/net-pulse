@@ -1,0 +1,36 @@
+{% extends 'monitor/base.html' %}
+{% load static %}
+
+{% block content %}
+<div class="dashboard">
+    <div class="stats-header">
+        <h2>Active Devices</h2>
+        <div class="connection-status">
+            <span id="ws-status" class="status-dot disconnected"></span>
+            <span id="ws-text">Connecting...</span>
+        </div>
+    </div>
+
+    <div id="devices-container" class="devices-grid">
+        <p class="loading">Loading devices...</p>
+    </div>
+
+    <div class="charts-section">
+        <h2>Traffic Overview</h2>
+        <div class="charts-grid">
+            <div class="chart-container">
+                <h3>Traffic by Device</h3>
+                <canvas id="deviceTrafficChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <h3>Upload vs Download</h3>
+                <canvas id="uploadDownloadChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'monitor/js/dashboard.js' %}"></script>
+{% endblock %}
