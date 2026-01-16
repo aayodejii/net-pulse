@@ -104,9 +104,10 @@ footer p {
 
 .device-card {
     background: #f8f9fa;
-    border-radius: 8px;
+    /* border-radius: 8px; */
     padding: 1.5rem;
-    border-left: 4px solid #3498db;
+    /* border-left: 4px solid #3498db; */
+    border: 4px solid #3498db;
     transition: transform 0.2s, box-shadow 0.2s;
 }
 
